@@ -117,7 +117,7 @@ function toggleFullscreen() {
 // ================= SHARE GAME HELPER =================
 async function shareGameInvite(roomCode = null) {
   const t = I18N[state.lang] || I18N.hy;
-  const baseUrl = (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+  const baseUrl = (window.location.protocol === 'http:' || window.location.protocol === 'https:') && window.location.hostname !== 'localhost'
     ? `${window.location.origin}${window.location.pathname}`
     : 'http://92.5.178.137:3000/';
   const shareUrl = roomCode ? `${baseUrl}?room=${roomCode}` : baseUrl;
@@ -125,6 +125,21 @@ async function shareGameInvite(roomCode = null) {
     ? t.roomShareText.replace('{code}', roomCode)
     : t.shareText;
 
+  // 1. Native Android / Capacitor Share (բացում է հեռախոսի բոլոր հավելվածները)
+  const capShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+  if (capShare) {
+    try {
+      await capShare.share({
+        title: 'Vortex Worms',
+        text: shareText,
+        url: shareUrl,
+        dialogTitle: t.inviteTitle || 'Հրավիրել ընկերներին'
+      });
+      return;
+    } catch (_) {}
+  }
+
+  // 2. Ստանդարտ բրաուզերի Share մենյու
   if (navigator.share) {
     try {
       await navigator.share({
@@ -138,6 +153,7 @@ async function shareGameInvite(roomCode = null) {
     }
   }
 
+  // 3. Պահեստային տարբերակ (եթե բրաուզերը չունի Share)
   const fullCopy = `${shareText} ${shareUrl}`;
   try {
     await navigator.clipboard.writeText(fullCopy);
