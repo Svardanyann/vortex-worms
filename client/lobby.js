@@ -2,14 +2,7 @@
 // VORTEX WORMS: PROFILE, SHOP, I18N & LOBBY
 // ==========================================
 
-const SKINS = [
-  { id: 'classic_blue', name: 'Սառցե Ալիք', price: 0, colors: ['#ffffff', '#e2e8f0', '#38bdf8'] },
-  { id: 'emerald_viper', name: 'Զմրուխտե Օձ', price: 120, colors: ['#10b981', '#059669', '#a7f3d0'] },
-  { id: 'lava_flame', name: 'Հրե Կրակ', price: 220, colors: ['#f97316', '#ef4444', '#facc15'] },
-  { id: 'neon_cyber', name: 'Նեոն Փոթորիկ', price: 350, colors: ['#a855f7', '#ec4899', '#38bdf8'] },
-  { id: 'royal_gold', name: 'Ոսկե Արքա', price: 500, colors: ['#fbbf24', '#d97706', '#fef08a'] },
-  { id: 'melon_king', name: 'Ձմերուկի Արքա', price: 180, colors: ['#ef4444', '#22c55e', '#15803d'] }
-];
+
 
 const AVATARS = ['🐛', '🐍', '🐉', '👑', '⚡', '🔥', '🍉', '😎', '🤖', '🦊'];
 

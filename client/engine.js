@@ -996,7 +996,6 @@ let myId = null;
 let arenaHalf = 3000;
 let isPlaying = false;
 let currentRoomCode = 'PUBLIC';
-let isPrivateRoom = false;
 
 let foodsMap = new Map();
 let powerups = [];
