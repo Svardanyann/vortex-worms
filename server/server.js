@@ -348,7 +348,10 @@ function createPlayer(room, id, name, colors, spawnHint = null) {
 
 function createBot(room) {
   const id = nextPlayerId++;
-  const name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+  const usedNames = new Set(Array.from(room.players.values()).map((p) => p.name));
+  const availableNames = BOT_NAMES.filter((n) => !usedNames.has(n));
+  const pool = availableNames.length > 0 ? availableNames : BOT_NAMES;
+  const name = pool[Math.floor(Math.random() * pool.length)];
   const colors = BOT_SKINS[Math.floor(Math.random() * BOT_SKINS.length)];
   const bot = createPlayer(room, id, name, colors);
   bot.isBot = true;
@@ -725,7 +728,7 @@ function stepRoomSimulation(room, dt) {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
 
-    const turnRadius = p.isBot ? (r * 1.65) : (r * 0.98);
+    const turnRadius = p.isBot ? (r * 1.75) : (r * 1.45);
     const maxStep = (speed / turnRadius) * dt;
     p.angle = Math.abs(diff) <= maxStep ? p.targetAngle : p.angle + Math.sign(diff) * maxStep;
 
@@ -836,15 +839,14 @@ function stepRoomSimulation(room, dt) {
 function broadcastRoomState(room) {
   if (room.socketsById.size === 0) return;
   room.tickCounter++;
-  const periodicSync = room.tickCounter % (TICK_RATE * 3) === 0;
 
   const snapshotPlayers = Array.from(room.players.values())
     .filter((p) => p.alive)
     .map((p) => {
-      const includeSegs = p.age < 1.2 || periodicSync;
+      const includeSegs = p.age < 1.0;
       const compactSegs = [];
       if (includeSegs) {
-        for (let i = 0; i < p.segments.length; i += 3) {
+        for (let i = 0; i < p.segments.length; i += 4) {
           compactSegs.push({ x: Math.round(p.segments[i].x), y: Math.round(p.segments[i].y) });
         }
       }
