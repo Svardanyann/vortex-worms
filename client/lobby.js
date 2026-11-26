@@ -135,8 +135,8 @@ async function shareGameInvite(roomCode = null) {
         url: shareUrl,
         dialogTitle: t.inviteTitle || 'Հրավիրել ընկերներին'
       });
-      return;
     } catch (_) {}
+    return;
   }
 
   // 2. Ստանդարտ բրաուզերի Share մենյու
