@@ -4,12 +4,51 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Vortex Worms</title>
-    <link rel="stylesheet" href="base.css?v=3">
-    <link rel="stylesheet" href="lobby.css?v=3">
-    <link rel="stylesheet" href="modals.css?v=3">
-    <link rel="stylesheet" href="game.css?v=3">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script>
+      (function () {
+  var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) ||
+    window.matchMedia('(pointer: coarse)').matches;
+  var isSmallScreen = Math.min(window.screen.width || window.innerWidth, window.screen.height || window.innerHeight) <= 900;
+  var isCapacitor = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  var isIosStandalone = (window.navigator.standalone === true);
+
+  var platform = 'desktop';
+  if (isCapacitor || isIosStandalone) {
+    platform = 'mobile-app';
+  } else if (isTouch || isSmallScreen) {
+    platform = 'mobile-web';
+  }
+
+  window.__VORTEX_PLATFORM__ = platform;
+  document.documentElement.setAttribute('data-platform', platform);
+
+  var ver = '62';
+
+  var commonLink = document.createElement('link');
+  commonLink.rel = 'stylesheet';
+  commonLink.href = 'common.css?v=' + ver;
+  document.head.appendChild(commonLink);
+
+  var cssLink = document.createElement('link');
+  cssLink.rel = 'stylesheet';
+  cssLink.href = 'platforms/' + platform + '/style.css?v=' + ver;
+  document.head.appendChild(cssLink);
+
+  window.__VORTEX_ASSET_VER__ = ver;
+})();
+    </script>
 </head>
 <body>
+
+  <div id="splashScreen" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at top,#1d3557,#090d16 75%);color:#fff;font-family:system-ui,-apple-system,sans-serif;transition:opacity .25s ease;">
+  <div style="font-size:34px;font-weight:900;letter-spacing:2px;color:#ffd166;">VORTEX</div>
+  <div style="font-size:14px;font-weight:800;letter-spacing:4px;opacity:.9;">WORMS</div>
+  <div style="width:170px;height:6px;border-radius:999px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:6px;">
+    <div id="splashBar" style="width:35%;height:100%;border-radius:999px;background:linear-gradient(90deg,#38bdf8,#80ed99);transition:width .25s ease;"></div>
+  </div>
+  <div id="splashStatus" style="font-size:12px;opacity:.8;">Բեռնվում է...</div>
+</div>
 
 <div id="rotateHint">Խաղալու համար թեքեք հեռախոսը կողքի</div>
 
@@ -76,14 +115,14 @@
 
   <!-- Bottom Left Tools -->
   <div class="bottom-left-tools">
-    <button class="square-tool-btn ui-btn" id="openRecordsBtn" title="Ռեկորդներ">🏆</button>
-    <button class="square-tool-btn ui-btn" id="fullscreenLobbyBtn" title="Ամբողջ էկրան">⛶</button>
+    <button class="square-tool-btn ui-btn" id="openRecordsBtn">🏆</button>
+    <button class="square-tool-btn ui-btn" id="fullscreenLobbyBtn">⛶</button>
   </div>
 
   <!-- Bottom Right Tools -->
   <div class="bottom-right-tools">
-    <button class="square-tool-btn green ui-btn" id="shareGameBtn" title="Հրավիրել ընկերներին">📤</button>
-    <button class="square-tool-btn orange ui-btn" id="openSettingsBtn" title="Կարգավորումներ">⚙️</button>
+    <button class="square-tool-btn green ui-btn" id="shareGameBtn">📤</button>
+    <button class="square-tool-btn orange ui-btn" id="openSettingsBtn">⚙️</button>
   </div>
 </div>
 
@@ -129,7 +168,7 @@
         <div class="room-box-title" id="createRoomTitle">1. Ստեղծել փակ սենյակ (5 թիվ)</div>
         <div class="room-input-row">
           <input type="text" id="createRoomCodeInput" class="input-field room-code-input" maxlength="5" inputmode="numeric" placeholder="12345">
-          <button class="hud-mini-btn" id="randomRoomCodeBtn" title="Պատահական">🎲</button>
+          <button class="hud-mini-btn" id="randomRoomCodeBtn">🎲</button>
           <button class="play-main-btn ui-btn room-go-btn" id="createRoomSubmitBtn">Ստեղծել</button>
         </div>
       </div>
@@ -205,9 +244,9 @@
   <!-- Private Room Voice Bar (Mic & Speaker only) -->
   <div id="voiceBar" class="voice-bar" style="display:none;">
     <span id="activeRoomBadge" class="room-code-badge">#00000</span>
-    <button type="button" class="voice-btn" id="toggleMicBtn" title="Միկրոֆոն">🎤</button>
-    <button type="button" class="voice-btn" id="toggleSpeakerBtn" title="Ընկերների ձայնը">🔊</button>
-    <button type="button" class="voice-btn share" id="inviteRoomBtn" title="Հրավիրել սենյակ">📤</button>
+    <button type="button" class="voice-btn" id="toggleMicBtn">🎤</button>
+    <button type="button" class="voice-btn" id="toggleSpeakerBtn">🔊</button>
+    <button type="button" class="voice-btn share" id="inviteRoomBtn">📤</button>
   </div>
 
   <div id="activeEffects"></div>
@@ -238,10 +277,62 @@
   </div>
 </div>
 
-<script src="i18n.js?v=3"></script>
-<script src="lobby.js?v=3"></script>
-<script src="rooms.js?v=3"></script>
-<script src="engine.js?v=3"></script>
-<script src="gameLoop.js?v=3"></script>
+<script>
+  (function () {
+    var v = window.__VORTEX_ASSET_VER__ || '56';
+    var p = window.__VORTEX_PLATFORM__ || 'desktop';
+    var files = [
+      'core/i18n.js?v=' + v,
+      'core/gameLoop.js?v=' + v,
+      'core/dailyBonus.js?v=' + v,
+      'core/workshop.js?v=' + v,
+      'core/lobby.js?v=' + v,
+      'core/rooms.js?v=' + v,
+      'core/engine.js?v=' + v,
+      'core/notifications.js?v=' + v,
+      'core/account.js?v=' + v
+    ];
+    if (p === 'desktop') {
+      files.push('platforms/desktop/input.js?v=' + v);
+    } else if (p === 'mobile-web') {
+      files.push('platforms/mobile-web/input.js?v=' + v);
+    } else if (p === 'mobile-app') {
+      files.push('platforms/mobile-app/bridge.js?v=' + v);
+    }
+
+    files.forEach(function (src) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.async = false;
+      document.body.appendChild(s);
+    });
+
+    var splashHidden = false;
+    function hideSplashScreen() {
+      if (splashHidden) return;
+      splashHidden = true;
+      var splash = document.getElementById('splashScreen');
+      var bar = document.getElementById('splashBar');
+      if (bar) bar.style.width = '100%';
+      if (!splash) return;
+      setTimeout(function () {
+        splash.style.opacity = '0';
+        splash.style.pointerEvents = 'none';
+        setTimeout(function () {
+          if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+        }, 260);
+      }, 180);
+    }
+
+    if (document.readyState === 'complete') {
+      setTimeout(hideSplashScreen, 150);
+    } else {
+      window.addEventListener('load', function () {
+        setTimeout(hideSplashScreen, 150);
+      });
+    }
+    setTimeout(hideSplashScreen, 4000);
+  })();
+</script>
 </body>
 </html>

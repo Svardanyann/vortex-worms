@@ -1,0 +1,157 @@
+/* common.css */
+:root {
+  --bg-arena: #1f6b12;
+  --bg-arena-deep: #0e3b08;
+  --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  --surface-card: linear-gradient(180deg, #f8fafc, #eef2f6);
+  --surface-white: #ffffff;
+  --border-subtle: #cbd5e1;
+  --border-light: #e2e8f0;
+  --text-dark: #0f172a;
+  --text-muted: #475569;
+  --accent-green: #22c55e;
+  --accent-blue: #2563eb;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent !important;
+  -webkit-touch-callout: none;
+  outline: none !important;
+  font-family: var(--font-main);
+}
+
+*:focus, *:focus-visible, *:active {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+input, textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-arena);
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent !important;
+  outline: none !important;
+}
+
+#rotateHint {
+  display: none !important;
+}
+
+.ui-btn, button {
+  pointer-events: auto;
+  cursor: pointer;
+  border: none;
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.ui-btn:hover {
+  filter: brightness(1.08);
+  transform: scale(1.03);
+}
+
+.ui-btn:active {
+  transform: scale(0.95);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+.modal-backdrop.open {
+  display: flex;
+}
+
+/* Մուտքի պատուհան՝ առանց blur (GPU-ի վրա թրթռում էր), փոխարենը ավելի մուգ ֆոն */
+#infoModal {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.modal-card {
+  background: var(--surface-card);
+  border: 2px solid var(--border-subtle);
+  border-radius: 24px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text-dark);
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.32);
+}
+
+.modal-card.account-white-card {
+  background: #ffffff;
+  border: none;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+  max-width: 420px;
+}
+
+.modal-header {
+  flex-shrink: 0;
+  padding: 14px 18px;
+  background: var(--surface-white);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.modal-title {
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--text-dark);
+}
+
+.close-modal-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #334155;
+  font-weight: 900;
+  font-size: 18px;
+  border: 1px solid var(--border-subtle);
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}

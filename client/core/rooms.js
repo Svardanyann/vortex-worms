@@ -1,7 +1,7 @@
 // ================= PRIVATE ROOMS (5-DIGIT CODE) & P2P VOICE CHAT =================
 let activeRoomCode = 'PUBLIC';
 let isPrivateRoom = false;
-let pendingRoomAction = null; // { mode: 'create' | 'join', code: '12345' }
+let pendingRoomAction = null;
 
 let localVoiceStream = null;
 let micEnabled = true;
@@ -15,6 +15,11 @@ const RTC_CONFIG = {
     { urls: 'stun:stun1.l.google.com:19302' }
   ]
 };
+
+function getRoomsLangDict() {
+  const activeLang = localStorage.getItem('vortex_lang_chosen') || (typeof state !== 'undefined' && state && state.lang) || 'hy';
+  return (typeof I18N !== 'undefined' && (I18N[activeLang] || I18N.hy)) || {};
+}
 
 function generateRandom5DigitCode() {
   return String(Math.floor(10000 + Math.random() * 90000));
@@ -50,13 +55,13 @@ document.getElementById('openFriendsBtn')?.addEventListener('click', () => {
 });
 
 function submitRoomAction(mode, code) {
-  const t = I18N[state.lang] || I18N.hy;
+  const t = getRoomsLangDict();
   if (!/^\d{5}$/.test(code)) {
-    setRoomModalMessage(t.errInvalidCode, true);
+    setRoomModalMessage(t.errInvalidCode || '', true);
     return;
   }
   pendingRoomAction = { mode, code };
-  setRoomModalMessage('...', false);
+  setRoomModalMessage('', false);
   const socket = ensureSocketInitialized();
   const payload = JSON.stringify({
     type: mode === 'create' ? 'create_room' : 'check_room',
@@ -85,7 +90,6 @@ document.getElementById('inviteRoomBtn')?.addEventListener('click', () => {
   }
 });
 
-// Check ?room=12345 URL param on load
 (function checkInviteLinkParam() {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -230,7 +234,6 @@ async function handleRoomPeersList(peers) {
 
   for (const peer of peers) {
     if (peer.id === mpPlayerId) continue;
-    // Higher ID initiates offer to avoid glare
     if (!peerConnections.has(peer.id) && Number(mpPlayerId) > Number(peer.id)) {
       createPeerConnection(peer.id, true);
     }

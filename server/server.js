@@ -1,10 +1,15 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
+const GOOGLE_CLIENT_ID = '201112701165-s748lqrgjfd9inf96gotb4pdruv6l63e.apps.googleusercontent.com';
 const ARENA_HALF = 3000;
+const WORM_TURN_RATE = 5; // ռադիան/վրկ
+const WORM_BASE_SPEED = 140;
+const WORM_BOOST_SPEED = 250;
 const TICK_RATE = 20;
 const GRID_SIZE = 6; // 6x6 = 36 zones for balanced random fruit distribution
 const ZONE_SPAN = (ARENA_HALF * 2) / GRID_SIZE;
@@ -13,6 +18,8 @@ const MAX_FRUITS_PER_ZONE = 28;
 const POWERUP_COUNT = 38;
 const COIN_COUNT = 8;
 const BOT_COUNT = 5;
+
+const DATA_FILE = path.join(__dirname, 'users.json');
 
 // Weighted powerup pool: Magnet appears 3x more often
 const POWERUP_POOL = ['magnet', 'magnet', 'magnet', 'zoom', 'freeBoost'];
@@ -71,8 +78,264 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml'
 };
 
-const httpServer = http.createServer((req, res) => {
+// ================= ACCOUNT & PROFILE STORE =================
+function loadUsersStore() {
+  try {
+    if (!fs.existsSync(DATA_FILE)) return { users: {} };
+    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    if (raw && typeof raw.users === 'object') return raw;
+  } catch (_) {}
+  return { users: {} };
+}
+
+function saveUsersStore(store) {
+  try {
+    fs.writeFileSync(DATA_FILE, JSON.stringify(store, null, 2), 'utf8');
+  } catch (_) {}
+}
+
+function hashPin(pin, salt) {
+  return crypto.scryptSync(String(pin), String(salt), 64).toString('hex');
+}
+
+function sanitizeProfile(rawProfile, fallbackName) {
+  const p = (rawProfile && typeof rawProfile === 'object') ? rawProfile : {};
+  const owned = Array.isArray(p.ownedSkins) && p.ownedSkins.length > 0
+    ? p.ownedSkins.map(String).slice(0, 30)
+    : ['classic'];
+  return {
+    name: String(p.name || fallbackName || 'Player').trim().slice(0, 16) || 'Player',
+    avatar: String(p.avatar || '🐛').slice(0, 8),
+    coins: Math.max(0, Math.min(999999999, Math.floor(Number(p.coins) || 0))),
+    level: Math.max(1, Math.min(9999, Math.floor(Number(p.level) || 1))),
+    xp: Math.max(0, Math.min(999999999, Math.floor(Number(p.xp) || 0))),
+    bestScore: Math.max(0, Math.min(999999999, Math.floor(Number(p.bestScore) || 0))),
+    selectedSkin: String(p.selectedSkin || 'classic').slice(0, 32),
+    ownedSkins: owned
+  };
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk.toString();
+      if (data.length > 1e6) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, statusCode, payload) {
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Cache-Control': 'no-store'
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function findUserByToken(store, authHeader) {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+  for (const [username, user] of Object.entries(store.users)) {
+    if (user && user.token === token) {
+      return { username, user };
+    }
+  }
+  return null;
+}
+
+async function verifyGoogleIdToken(idToken) {
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!data || data.aud !== GOOGLE_CLIENT_ID || !data.email) return null;
+  return {
+    googleId: data.sub,
+    email: String(data.email).trim().toLowerCase(),
+    name: data.name || '',
+    avatar: data.picture || ''
+  };
+}
+
+const httpServer = http.createServer(async (req, res) => {
   const cleanUrl = (req.url || '/').split('?')[0];
+
+  if (req.method === 'OPTIONS') {
+    sendJson(res, 204, {});
+    return;
+  }
+
+  if (cleanUrl.startsWith('/api/')) {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      return;
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (_) {
+      sendJson(res, 400, { ok: false, error: 'Invalid JSON' });
+      return;
+    }
+
+    const store = loadUsersStore();
+
+    if (cleanUrl === '/api/auth/google') {
+      try {
+        const credential = String(body.credential || '').trim();
+        if (!credential) {
+          sendJson(res, 400, { ok: false, error: 'No Google token provided' });
+          return;
+        }
+
+        const googleUser = await verifyGoogleIdToken(credential);
+        if (!googleUser) {
+          sendJson(res, 401, { ok: false, error: 'Invalid Google token' });
+          return;
+        }
+
+        const handle = googleUser.email.split('@')[0].replace(/[^a-z0-9_]/g, '_').slice(0, 20) || 'gmail_user';
+        let matchedKey = null;
+
+        for (const [uKey, uVal] of Object.entries(store.users)) {
+          if (uVal && (uVal.email === googleUser.email || uKey === handle)) {
+            matchedKey = uKey;
+            break;
+          }
+        }
+
+        const token = crypto.randomBytes(24).toString('hex');
+
+        if (matchedKey && store.users[matchedKey]) {
+          store.users[matchedKey].email = googleUser.email;
+          store.users[matchedKey].googleId = googleUser.googleId;
+          store.users[matchedKey].token = token;
+          store.users[matchedKey].updatedAt = Date.now();
+          saveUsersStore(store);
+
+          sendJson(res, 200, {
+            ok: true,
+            username: matchedKey,
+            token,
+            user: googleUser,
+            profile: store.users[matchedKey].profile
+          });
+          return;
+        }
+
+        const fallbackName = googleUser.name || handle;
+        const profile = sanitizeProfile(body.profile, fallbackName);
+        const salt = crypto.randomBytes(16).toString('hex');
+
+        store.users[handle] = {
+          salt,
+          pinHash: hashPin(crypto.randomBytes(12).toString('hex'), salt),
+          email: googleUser.email,
+          googleId: googleUser.googleId,
+          token,
+          profile,
+          updatedAt: Date.now()
+        };
+        saveUsersStore(store);
+
+        sendJson(res, 200, {
+          ok: true,
+          username: handle,
+          token,
+          user: googleUser,
+          profile
+        });
+        return;
+      } catch (err) {
+        sendJson(res, 500, { ok: false, error: 'Google auth verification failed' });
+        return;
+      }
+    }
+
+    if (cleanUrl === '/api/auth/register') {
+      const username = String(body.username || '').trim().toLowerCase();
+      const pin = String(body.pin || '').trim();
+      if (!/^[a-z0-9_]{3,20}$/.test(username) || pin.length < 4) {
+        sendJson(res, 400, { ok: false, error: 'Օգտանունը պետք է լինի 3-20 տառ/թիվ/_, PIN-ը՝ մին. 4 նիշ' });
+        return;
+      }
+      if (store.users[username]) {
+        sendJson(res, 409, { ok: false, error: 'Այս օգտանունով էջ արդեն գոյություն ունի' });
+        return;
+      }
+
+      const salt = crypto.randomBytes(16).toString('hex');
+      const token = crypto.randomBytes(24).toString('hex');
+      const profile = sanitizeProfile(body.profile, username);
+
+      store.users[username] = {
+        salt,
+        pinHash: hashPin(pin, salt),
+        token,
+        profile,
+        updatedAt: Date.now()
+      };
+      saveUsersStore(store);
+      sendJson(res, 200, { ok: true, token, profile });
+      return;
+    }
+
+    if (cleanUrl === '/api/auth/login') {
+      const username = String(body.username || '').trim().toLowerCase();
+      const pin = String(body.pin || '').trim();
+      const user = store.users[username];
+      if (!user) {
+        sendJson(res, 404, { ok: false, error: 'Հաշիվը չի գտնվել' });
+        return;
+      }
+
+      const candidateHash = hashPin(pin, user.salt);
+      const valid = crypto.timingSafeEqual(Buffer.from(candidateHash, 'hex'), Buffer.from(user.pinHash, 'hex'));
+      if (!valid) {
+        sendJson(res, 401, { ok: false, error: 'Սխալ PIN կամ գաղտնաբառ' });
+        return;
+      }
+
+      user.token = crypto.randomBytes(24).toString('hex');
+      user.updatedAt = Date.now();
+      saveUsersStore(store);
+      sendJson(res, 200, { ok: true, token: user.token, profile: user.profile });
+      return;
+    }
+
+    if (cleanUrl === '/api/profile/sync') {
+      const found = findUserByToken(store, req.headers.authorization || '');
+      if (!found) {
+        sendJson(res, 401, { ok: false, error: 'Unauthorized' });
+        return;
+      }
+      found.user.profile = sanitizeProfile(body.profile, found.username);
+      found.user.updatedAt = Date.now();
+      saveUsersStore(store);
+      sendJson(res, 200, { ok: true, profile: found.user.profile });
+      return;
+    }
+
+    sendJson(res, 404, { ok: false, error: 'Not found' });
+    return;
+  }
+
   let filePath = path.join(__dirname, '..', 'client', cleanUrl === '/' ? 'index.html' : cleanUrl);
 
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
@@ -255,6 +518,80 @@ function calcSegmentsCount(score) {
   return Math.min(560, Math.floor(14 + Math.pow(Math.max(0, score), 0.56) * 2.5));
 }
 
+// ===== Պարանի նման մարմին («Որդերի դաշտ»-ի շարժումը) =====
+// Մարմինը հետևում է գլխին պարանի նման. յուրաքանչյուր հանգույց քաշվում է նախորդի կողմը՝ առավելագույնը D հեռավորությամբ,
+// այդ պատճառով անկյունները կլորանում են, իսկ շրջանի մեջտեղի անցքը փակվում է։ Հետո հանգույցներով անցնող
+// հարթ կորը (Catmull-Rom) բաժանվում է նույն խիտ հատվածների, ինչ նախկինում (spacing = max(2.6, r*0.22)):
+// Պարանի պարամետրերը (կլիենտում և սերվերում նույնն են). D-ն հանգույցների հեռավորությունն է։
+// D-ն սահմանափակվում է, որ երկար որդը խիստ շրջադարձի ժամանակ «չշպրտվի» (L*D <= ~550),
+// իսկ հանգույցների թիվը չգերազանցի 400-ը։
+function ropeParams(targetLen, r) {
+  const spacing = Math.max(2.6, r * 0.22);
+  const total = targetLen * spacing;
+  let D = Math.min(r * 0.8, Math.max(2.6, 550 / total));
+  D = Math.max(D, total / 400, 2.6);
+  const n = Math.max(3, Math.ceil(total / D) + 2);
+  return { spacing, total, D, n };
+}
+// Նվազագույն շրջադարձի շառավիղը՝ հիմնված պարանի վրա. շատ երկար որդը ավելի լայն է թեքվում։
+function ropeMinTurnRadius(targetLen, r) {
+  const P = ropeParams(targetLen, r);
+  return Math.max(28, 1.15 * Math.sqrt(P.total * P.D));
+}
+function ropeBuildSegments(w, targetLen, r) {
+  const { spacing, total, D, n } = ropeParams(targetLen, r);
+  let rope = w.rope;
+  if (!rope || rope.length === 0) {
+    rope = w.rope = [];
+    const a = typeof w.angle === 'number' ? w.angle : 0;
+    for (let i = 0; i < n; i++) rope.push({ x: w.x - Math.cos(a) * D * i, y: w.y - Math.sin(a) * D * i });
+  }
+  while (rope.length < n) {
+    const l = rope[rope.length - 1], pr = rope[rope.length - 2] || l;
+    let dx = l.x - pr.x, dy = l.y - pr.y; const dl = Math.hypot(dx, dy) || 1;
+    rope.push({ x: l.x + (dx / dl) * D, y: l.y + (dy / dl) * D });
+  }
+  if (rope.length > n) rope.length = n;
+  rope[0].x = w.x; rope[0].y = w.y;
+  for (let i = 1; i < rope.length; i++) {
+    const p = rope[i - 1], s = rope[i];
+    const dx = p.x - s.x, dy = p.y - s.y, dist = Math.hypot(dx, dy);
+    if (dist > D) { const k = (dist - D) / dist; s.x += dx * k; s.y += dy * k; }
+  }
+  // հարթ կոր հանգույցներով
+  const pts = [];
+  const last = rope.length - 1;
+  for (let i = 0; i < last; i++) {
+    const P0 = rope[Math.max(i - 1, 0)], P1 = rope[i], P2 = rope[i + 1], P3 = rope[Math.min(i + 2, last)];
+    for (let k = 0; k < 4; k++) {
+      const t = k / 4, t2 = t * t, t3 = t2 * t;
+      pts.push({
+        x: 0.5 * ((2 * P1.x) + (-P0.x + P2.x) * t + (2 * P0.x - 5 * P1.x + 4 * P2.x - P3.x) * t2 + (-P0.x + 3 * P1.x - 3 * P2.x + P3.x) * t3),
+        y: 0.5 * ((2 * P1.y) + (-P0.y + P2.y) * t + (2 * P0.y - 5 * P1.y + 4 * P2.y - P3.y) * t2 + (-P0.y + 3 * P1.y - 3 * P2.y + P3.y) * t3)
+      });
+    }
+  }
+  pts.push({ x: rope[last].x, y: rope[last].y });
+  // հավասար հեռավորությամբ հատվածներ կորի երկայնքով
+  const segs = [{ x: w.x, y: w.y }];
+  let idx = 0, carry = 0;
+  while (segs.length < targetLen && idx < pts.length - 1) {
+    const a = pts[idx], b = pts[idx + 1];
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < 1e-6) { idx++; continue; }
+    const need = spacing - carry;
+    if (d - 0 >= need) {
+      const t = need / d;
+      const np = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      segs.push(np);
+      pts[idx] = np; carry = 0;
+    } else { carry += d; idx++; }
+  }
+  const tail = pts[pts.length - 1];
+  while (segs.length < targetLen) segs.push({ x: tail.x, y: tail.y });
+  return segs;
+}
+
 function updatePlayerSegmentsFromPath(p) {
   const targetSegs = calcSegmentsCount(p.score);
   const r = calcRadius(p.score);
@@ -295,9 +632,12 @@ function updatePlayerSegmentsFromPath(p) {
 }
 
 function createPlayer(room, id, name, colors, spawnHint = null) {
-  const limit = ARENA_HALF - 500;
+  const limit = ARENA_HALF - 200;
   let spawn = findSafeSpawnPos(room, 500, 450);
   let angle = Math.random() * Math.PI * 2;
+  if (spawnHint && typeof spawnHint.angle === 'number' && Number.isFinite(spawnHint.angle)) {
+    angle = spawnHint.angle;
+  }
 
   if (spawnHint && typeof spawnHint.x === 'number' && typeof spawnHint.y === 'number' &&
       Number.isFinite(spawnHint.x) && Number.isFinite(spawnHint.y)) {
@@ -305,9 +645,6 @@ function createPlayer(room, id, name, colors, spawnHint = null) {
       x: Math.max(-limit, Math.min(limit, spawnHint.x)),
       y: Math.max(-limit, Math.min(limit, spawnHint.y))
     };
-  }
-  if (spawnHint && typeof spawnHint.angle === 'number' && Number.isFinite(spawnHint.angle)) {
-    angle = spawnHint.angle;
   }
 
   const initSegs = 14;
@@ -663,15 +1000,22 @@ function killRoomPlayer(room, victim, killer) {
   if (!victim || !victim.alive) return;
   victim.alive = false;
 
-  // Drop a colorful trail of high-value fruits instead of identical watermelons
   const highTierStart = Math.max(8, FRUITS.length - 12);
-  for (let i = 0; i < victim.segments.length; i += 4) {
-    const seg = victim.segments[i];
-    if (room.foods.size < 2600) {
+  const segs = Array.isArray(victim.segments) && victim.segments.length > 0
+    ? victim.segments
+    : [{ x: victim.x, y: victim.y }];
+
+  const isImportantKill = Boolean(killer && !killer.isBot) || !victim.isBot;
+  const maxDrops = isImportantKill ? 45 : 14;
+  const step = Math.max(1, Math.ceil(segs.length / maxDrops));
+
+  for (let i = 0; i < segs.length; i += step) {
+    const seg = segs[i];
+    if (isImportantKill || room.foods.size < 2200) {
       const dropIdx = highTierStart + (i % (FRUITS.length - highTierStart));
       spawnRoomFood(room, null, true, {
-        x: Math.max(-ARENA_HALF + 80, Math.min(ARENA_HALF - 80, Math.round(seg.x + (Math.random() - 0.5) * 14))),
-        y: Math.max(-ARENA_HALF + 80, Math.min(ARENA_HALF - 80, Math.round(seg.y + (Math.random() - 0.5) * 14)))
+        x: Math.max(-ARENA_HALF + 80, Math.min(ARENA_HALF - 80, Math.round(seg.x + (Math.random() - 0.5) * 16))),
+        y: Math.max(-ARENA_HALF + 80, Math.min(ARENA_HALF - 80, Math.round(seg.y + (Math.random() - 0.5) * 16)))
       }, dropIdx);
     }
   }
@@ -722,14 +1066,16 @@ function stepRoomSimulation(room, dt) {
     const hasFreeBoost = p.effects.freeBoost > 0;
     const canBoost = hasFreeBoost || (p.boosting && p.score > 1);
     p.isBoostingNow = canBoost;
-    const speed = canBoost ? 280 : 160;
+    const speed = canBoost ? WORM_BOOST_SPEED : WORM_BASE_SPEED;
 
     let diff = p.targetAngle - p.angle;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
 
-    const turnRadius = p.isBot ? (r * 1.75) : (r * 1.45);
-    const maxStep = (speed / turnRadius) * dt;
+    // խաղացողի շրջադարձը՝ հաստատուն 5 ռադ/վրկ (պետք է համընկնի client/core/gameLoop.js-ի WORM_TURN_RATE-ի հետ)
+    const turnRadius = Math.min(r * 1.45, 28);
+    const maxStep = p.isBot ? (speed / turnRadius) * dt
+      : Math.min(WORM_TURN_RATE, WORM_BASE_SPEED / ropeMinTurnRadius(calcSegmentsCount(p.score), r)) * dt;
     p.angle = Math.abs(diff) <= maxStep ? p.targetAngle : p.angle + Math.sign(diff) * maxStep;
 
     if (canBoost && !hasFreeBoost) {
@@ -755,9 +1101,10 @@ function stepRoomSimulation(room, dt) {
       continue;
     }
 
-    updatePlayerSegmentsFromPath(p);
+    p.segments = ropeBuildSegments(p, calcSegmentsCount(p.score), calcRadius(p.score));
 
-    const puEatR = r + 18;
+    const isMag = !p.isBot && p.effects.magnet > 0;
+    const puEatR = r + (isMag ? 220 : 18);
     for (let i = room.powerups.length - 1; i >= 0; i--) {
       const pu = room.powerups[i];
       const dx = p.x - pu.x;
@@ -850,10 +1197,15 @@ function broadcastRoomState(room) {
           compactSegs.push({ x: Math.round(p.segments[i].x), y: Math.round(p.segments[i].y) });
         }
       }
+      // Պարանի հանգույցները՝ ամեն 0.5 վրկ (և նոր խաղացողի համար), որ բոլոր կլիենտները նույն մարմինը տեսնեն
+      const ropeSync = (p.rope && (room.tickCounter % 10 === 0 || p.age < 1.0))
+        ? p.rope.map((n) => [Math.round(n.x * 10) / 10, Math.round(n.y * 10) / 10])
+        : undefined;
       return {
         id: p.id,
         name: p.name,
         colors: p.colors,
+        rope: ropeSync,
         x: Math.round(p.x),
         y: Math.round(p.y),
         angle: Number(p.angle.toFixed(3)),

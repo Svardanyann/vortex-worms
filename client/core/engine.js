@@ -1,9 +1,15 @@
+//engine.js
 // ================= MAIN GAME ENGINE =================
 const gameCanvas = document.getElementById('gameCanvas');
 const gCtx = gameCanvas.getContext('2d');
 gameCanvas.style.touchAction = 'none';
 
 const ARENA_HALF = 3000;
+const WORM_TURN_RATE = 5; // ռադիան/վրկ (նույնը՝ server/server.js-ում)
+const WORM_BASE_SPEED = 140; // (նույնը՝ server/server.js-ում)
+const WORM_BOOST_SPEED = 250;
+const MAX_LOCAL_FOODS = 1600;
+const MAX_DEATH_DROP_FRUITS = 35;
 
 const FRUITS = [
   { emoji: '🍒', val: 2, r: 9 },
@@ -34,50 +40,73 @@ const FRUITS = [
   { emoji: '🍉', val: 30, r: 15 }
 ];
 
-// Bright, clear, natural meadow-teal arena tile
 const arenaTile = document.createElement('canvas');
 arenaTile.width = 512;
 arenaTile.height = 512;
 const tCtx = arenaTile.getContext('2d');
 (function buildStaticArenaTile() {
-  tCtx.fillStyle = '#1f5747';
+  // Նույն ոճի կանաչ գրադիենտ՝ մի փոքր խամրեցված/մգեցված, ինչպես լոբբիում
+  const gradient = tCtx.createRadialGradient(
+    256, 256, 10,
+    256, 256, 360
+  );
+  gradient.addColorStop(0, '#85da4f');
+  gradient.addColorStop(0.5, '#58c73a');
+  gradient.addColorStop(1, '#34b029');
+
+  tCtx.fillStyle = gradient;
   tCtx.fillRect(0, 0, 512, 512);
 
-  const shapes = [
-    { x: 90, y: 110, r: 78, c: '#266855' },
-    { x: 360, y: 140, r: 96, c: '#1b4d3f' },
-    { x: 220, y: 340, r: 112, c: '#276b57' },
-    { x: 430, y: 420, r: 68, c: '#2a725d' },
-    { x: 70, y: 430, r: 58, c: '#1b4d3f' }
-  ];
-  shapes.forEach(s => {
-    tCtx.fillStyle = s.c;
+  // Կիսաթափանցիկ ձևեր
+  tCtx.fillStyle = 'rgba(24, 145, 48, 0.14)';
+
+  function blob(x, y, size) {
     tCtx.beginPath();
-    tCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    tCtx.moveTo(x, y);
+    tCtx.bezierCurveTo(
+      x + size, y - size,
+      x + size * 1.5, y + size,
+      x, y + size * 1.5
+    );
+    tCtx.bezierCurveTo(
+      x - size, y + size * 2,
+      x - size * 1.5, y + size,
+      x, y
+    );
+    tCtx.fill();
+  }
+
+  blob(30, 40, 65);
+  blob(340, 60, 70);
+  blob(90, 310, 80);
+  blob(380, 340, 75);
+
+  // Մեղմ լուսավոր շրջաններ
+  const circles = [
+    [0.18, 0.14, 18],
+    [0.64, 0.18, 15],
+    [0.88, 0.28, 20],
+    [0.12, 0.56, 19],
+    [0.52, 0.48, 14],
+    [0.78, 0.72, 16],
+    [0.32, 0.82, 18]
+  ];
+
+  circles.forEach(([x, y, r]) => {
+    tCtx.beginPath();
+    tCtx.arc(512 * x, 512 * y, r, 0, Math.PI * 2);
+    tCtx.fillStyle = 'rgba(195, 240, 130, 0.20)';
     tCtx.fill();
   });
 
-  tCtx.strokeStyle = 'rgba(255, 255, 255, 0.055)';
-  tCtx.lineWidth = 2;
-  tCtx.strokeRect(1, 1, 510, 510);
-  tCtx.beginPath();
-  tCtx.moveTo(256, 0);
-  tCtx.lineTo(256, 512);
-  tCtx.moveTo(0, 256);
-  tCtx.lineTo(512, 256);
-  tCtx.stroke();
+  // Թույլ կողմնորոշիչ ցանց/եզրեր՝ արենայում շարժումն ավելի լավ զգալու համար
+  tCtx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+  tCtx.lineWidth = 1.5;
+  tCtx.strokeRect(0.75, 0.75, 510.5, 510.5);
 
-  const pebbles = [
-    [40, 50], [180, 70], [310, 45], [470, 90],
-    [130, 210], [290, 230], [440, 270],
-    [60, 320], [210, 460], [350, 380], [480, 480]
-  ];
-  tCtx.fillStyle = 'rgba(167, 243, 208, 0.16)';
-  pebbles.forEach(([px, py]) => {
-    tCtx.beginPath();
-    tCtx.ellipse(px, py, 6, 3, 0.4, 0, Math.PI * 2);
-    tCtx.fill();
-  });
+  // Թեթև խամրեցնող շերտ, որ ավելորդ լուսավոր չլինի
+  tCtx.fillStyle = 'rgba(10, 28, 14, 0.10)';
+  tCtx.fillRect(0, 0, 512, 512);
 })();
 
 let arenaPattern = gCtx.createPattern(arenaTile, 'repeat');
@@ -117,6 +146,14 @@ let spaceBoosting = false;
 let pendingTaps = new Map();
 let lastCompletedTap = { time: 0, x: 0, y: 0 };
 
+function mapClientPt(clientX, clientY) {
+  if (window.__VORTEX_PLATFORM__ !== 'mobile-app' &&
+      window.matchMedia && window.matchMedia('(orientation: portrait)').matches) {
+    return { x: clientY, y: window.innerWidth - clientX };
+  }
+  return { x: clientX, y: clientY };
+}
+
 // ================= MULTIPLAYER WEBSOCKET STATE =================
 const PROD_WS_URL = 'ws://92.5.178.137:3000';
 let wsSocket = null;
@@ -131,9 +168,10 @@ let lastSentBoost = null;
 let offlineTimer = null;
 
 function updateGameCoinsHud(val) {
+  const safeVal = Math.max(0, Math.floor(Number(val) || 0));
   const el = document.getElementById('gameCoinsVal');
   if (!el) return;
-  const str = String(Math.floor(val));
+  const str = String(safeVal);
   el.textContent = str;
   if (str.length >= 6) el.style.fontSize = '9.5px';
   else if (str.length === 5) el.style.fontSize = '10.5px';
@@ -144,6 +182,7 @@ function updateGameCoinsHud(val) {
 function isCapacitorEnv() {
   const { protocol, hostname } = window.location;
   return (
+    window.__VORTEX_PLATFORM__ === 'mobile-app' ||
     Boolean(window.Capacitor) ||
     protocol === 'capacitor:' ||
     protocol === 'file:' ||
@@ -301,11 +340,12 @@ function ensureSocketInitialized() {
       if (typeof updateVoiceButtonsUI === 'function') updateVoiceButtonsUI();
       sendMultiplayerInput(true);
     } else if (msg.type === 'coin_picked') {
-      const amt = msg.amount || 1;
-      state.coins += amt;
+      const amt = Math.max(1, Number(msg.amount) || 1);
+      state.coins = Math.floor((Number(state.coins) || 0) + amt);
       saveState();
       updateGameCoinsHud(state.coins);
-      document.getElementById('lobbyCoins').textContent = state.coins;
+      const lobbyCoinsEl = document.getElementById('lobbyCoins');
+      if (lobbyCoinsEl) lobbyCoinsEl.textContent = state.coins;
       playTone(840, 'triangle', 0.14, 0.08);
       if (player) {
         floatingTexts.push({
@@ -394,6 +434,7 @@ function ensureSocketInitialized() {
               shieldTime: sp.shield || 0,
               mouthTimer,
               path: prev && prev.path ? prev.path : initialPath,
+              rope: mergeRemoteRope(prev, sp),
               segments: prev && prev.segments ? prev.segments : initialPath,
               isPlayer: false,
               effects: {}
@@ -406,7 +447,7 @@ function ensureSocketInitialized() {
       playTone(680, 'triangle', 0.18, 0.09);
       showKillToast();
     } else if (msg.type === 'died') {
-      if (player && inGame) {
+      if (player && inGame && !mpAwaitingJoinAck) {
         player.score = msg.score ?? player.score;
         killWorm(player, [], null);
       }
@@ -452,7 +493,7 @@ function connectMultiplayer(skinColors) {
       mpAwaitingJoinAck = true;
       bots = [];
       socket.send(JSON.stringify({
-        type: 'respawn',
+        type: mpPlayerId ? 'respawn' : 'join',
         roomCode: activeRoomCode,
         name: state.name,
         colors: skinColors,
@@ -510,7 +551,7 @@ function populateDenseFruits() {
   const span = (ARENA_HALF * 2) / grid;
   for (let gx = 0; gx < grid; gx++) {
     for (let gy = 0; gy < grid; gy++) {
-      const count = 45 + Math.floor(Math.random() * 25);
+      const count = 35 + Math.floor(Math.random() * 15);
       for (let k = 0; k < count; k++) {
         const fx = -ARENA_HALF + gx * span + 30 + Math.random() * (span - 60);
         const fy = -ARENA_HALF + gy * span + 30 + Math.random() * (span - 60);
@@ -523,6 +564,26 @@ function populateDenseFruits() {
     const p = randomPointInSquareArena(260);
     localCoins.push({ id: c + 1, x: p.x, y: p.y, val: 1 });
   }
+}
+
+// Մյուս խաղացողների պարանը մնում է մի թարմացումից մյուսը, իսկ սերվերի պարանի հանգույցները (եթե եկել են)
+// հարթ մոտեցնում են կլիենտի պարանը սերվերինին, որ բոլորը նույն մարմինը տեսնեն։
+function mergeRemoteRope(prev, sp) {
+  let rope = prev && prev.rope ? prev.rope : null;
+  if (Array.isArray(sp.rope) && sp.rope.length > 0) {
+    const srv = sp.rope;
+    if (!rope) {
+      rope = srv.map((a) => ({ x: a[0], y: a[1] }));
+    } else {
+      while (rope.length < srv.length) { const a = srv[rope.length]; rope.push({ x: a[0], y: a[1] }); }
+      if (rope.length > srv.length) rope.length = srv.length;
+      for (let i = 0; i < srv.length; i++) {
+        rope[i].x += (srv[i][0] - rope[i].x) * 0.5;
+        rope[i].y += (srv[i][1] - rope[i].y) * 0.5;
+      }
+    }
+  }
+  return rope;
 }
 
 function calcTargetSegments(score) {
@@ -588,7 +649,7 @@ function showKillToast() {
   const container = document.getElementById('killToastContainer');
   const toast = document.createElement('div');
   toast.className = 'kill-toast';
-  toast.textContent = I18N[state.lang].wormDefeated;
+  toast.textContent = (I18N[state.lang] || I18N.hy).wormDefeated;
   container.appendChild(toast);
   setTimeout(() => toast.remove(), 2250);
 }
@@ -628,8 +689,10 @@ function startGame() {
   document.getElementById('gameContainer').style.display = 'block';
   document.getElementById('killToastContainer').innerHTML = '';
 
-  gameCanvas.width = window.innerWidth;
-  gameCanvas.height = window.innerHeight;
+  const isPort = window.__VORTEX_PLATFORM__ !== 'mobile-app' &&
+    window.matchMedia && window.matchMedia('(orientation: portrait)').matches;
+  gameCanvas.width = isPort ? window.innerHeight : window.innerWidth;
+  gameCanvas.height = isPort ? window.innerWidth : window.innerHeight;
   if (!arenaPattern) {
     arenaPattern = gCtx.createPattern(arenaTile, 'repeat');
   }
@@ -687,19 +750,20 @@ gameCanvas.addEventListener('pointerdown', (e) => {
   if (!inGame || !player) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
 
+  const pt = mapClientPt(e.clientX, e.clientY);
   const now = performance.now();
 
   if (joyPointerId === null) {
     const isDoubleTap =
       (now - lastCompletedTap.time) <= DOUBLE_TAP_MS &&
-      Math.hypot(e.clientX - lastCompletedTap.x, e.clientY - lastCompletedTap.y) <= DOUBLE_TAP_DIST;
+      Math.hypot(pt.x - lastCompletedTap.x, pt.y - lastCompletedTap.y) <= DOUBLE_TAP_DIST;
 
     joyPointerId = e.pointerId;
     joyActive = true;
-    joyOriginX = e.clientX;
-    joyOriginY = e.clientY;
-    joyKnobX = e.clientX;
-    joyKnobY = e.clientY;
+    joyOriginX = pt.x;
+    joyOriginY = pt.y;
+    joyKnobX = pt.x;
+    joyKnobY = pt.y;
 
     if (isDoubleTap) {
       lastCompletedTap.time = 0;
@@ -708,8 +772,8 @@ gameCanvas.addEventListener('pointerdown', (e) => {
     } else {
       pendingTaps.set(e.pointerId, {
         downTime: now,
-        downX: e.clientX,
-        downY: e.clientY,
+        downX: pt.x,
+        downY: pt.y,
         moved: false
       });
     }
@@ -720,25 +784,26 @@ gameCanvas.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
-  lastCursorX = e.clientX;
-  lastCursorY = e.clientY;
+  const pt = mapClientPt(e.clientX, e.clientY);
+  lastCursorX = pt.x;
+  lastCursorY = pt.y;
 
   if (pendingTaps.has(e.pointerId)) {
     const tap = pendingTaps.get(e.pointerId);
-    if (Math.hypot(e.clientX - tap.downX, e.clientY - tap.downY) > 28) tap.moved = true;
+    if (Math.hypot(pt.x - tap.downX, pt.y - tap.downY) > 28) tap.moved = true;
   }
 
   if (e.pointerId === joyPointerId) {
-    const dx = e.clientX - joyOriginX;
-    const dy = e.clientY - joyOriginY;
+    const dx = pt.x - joyOriginX;
+    const dy = pt.y - joyOriginY;
     const dist = Math.hypot(dx, dy);
 
     if (dist > JOY_MAX_RADIUS) {
       joyKnobX = joyOriginX + (dx / dist) * JOY_MAX_RADIUS;
       joyKnobY = joyOriginY + (dy / dist) * JOY_MAX_RADIUS;
     } else {
-      joyKnobX = e.clientX;
-      joyKnobY = e.clientY;
+      joyKnobX = pt.x;
+      joyKnobY = pt.y;
     }
 
     if (dist >= 6 && inGame && player) {
@@ -751,8 +816,8 @@ window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse' && joyPointerId === null && inGame && player) {
     const cx = gameCanvas.width / 2;
     const cy = gameCanvas.height / 2;
-    const dx = e.clientX - cx;
-    const dy = e.clientY - cy;
+    const dx = pt.x - cx;
+    const dy = pt.y - cy;
     if (dx * dx + dy * dy >= 36) {
       pointerAngle = Math.atan2(dy, dx);
       sendMultiplayerInput(false);
@@ -761,13 +826,14 @@ window.addEventListener('pointermove', (e) => {
 });
 
 function handlePointerRelease(e) {
+  const pt = mapClientPt(e.clientX, e.clientY);
   const now = performance.now();
 
   if (pendingTaps.has(e.pointerId)) {
     const tap = pendingTaps.get(e.pointerId);
     pendingTaps.delete(e.pointerId);
     if (e.type === 'pointerup' && !tap.moved && (now - tap.downTime) <= 260) {
-      lastCompletedTap = { time: now, x: e.clientX, y: e.clientY };
+      lastCompletedTap = { time: now, x: pt.x, y: pt.y };
     }
   }
 
@@ -813,10 +879,15 @@ const gameFsBtnEl = document.getElementById('gameFsBtn');
 if (gameFsBtnEl) gameFsBtnEl.addEventListener('click', toggleFullscreen);
 
 function killWorm(worm, allWorms, killer = null) {
-  if (!mpConnected) {
-    for (let i = 0; i < worm.segments.length; i += 3) {
+  if (!mpConnected && worm.segments && worm.segments.length > 0) {
+    const dropBudget = Math.min(MAX_DEATH_DROP_FRUITS, Math.max(8, Math.floor(worm.segments.length / 2)));
+    const step = Math.max(2, Math.ceil(worm.segments.length / dropBudget));
+    for (let i = 0; i < worm.segments.length; i += step) {
       const s = worm.segments[i];
-      const drop = createFruitItem(s.x + (Math.random() - 0.5) * 16, s.y + (Math.random() - 0.5) * 16);
+      const drop = createFruitItem(
+        s.x + (Math.random() - 0.5) * 20,
+        s.y + (Math.random() - 0.5) * 20
+      );
       drop.t = FRUITS.length - 1;
       drop.val = 15;
       drop.emoji = '🍉';
@@ -831,6 +902,11 @@ function killWorm(worm, allWorms, killer = null) {
   }
 
   if (worm.isPlayer) {
+    if (awayKillTimer) {
+      clearTimeout(awayKillTimer);
+      awayKillTimer = null;
+    }
+    awayStartedAt = 0;
     musicPausedByGameOver = true;
     stopBgMusic();
     playTone(150, 'sawtooth', 0.35, 0.12);
@@ -844,11 +920,12 @@ function killWorm(worm, allWorms, killer = null) {
     resetTouchControls();
     document.body.classList.remove('in-game');
 
-    const earnedCoins = Math.max(5, Math.floor(player.score / 25));
-    const earnedXp = Math.max(10, Math.floor(player.score / 15));
-    state.coins += earnedCoins;
-    state.xp += earnedXp;
-    if (player.score > state.bestScore) state.bestScore = Math.floor(player.score);
+    const finalScore = Math.max(0, Math.floor(Number(player.score) || 0));
+    const earnedCoins = Math.max(5, Math.floor(finalScore / 25));
+    const earnedXp = Math.max(10, Math.floor(finalScore / 15));
+    state.coins = Math.floor((Number(state.coins) || 0) + earnedCoins);
+    state.xp = Math.floor((Number(state.xp) || 0) + earnedXp);
+    if (finalScore > state.bestScore) state.bestScore = finalScore;
 
     while (state.xp >= state.level * 100) {
       state.xp -= state.level * 100;
@@ -857,7 +934,7 @@ function killWorm(worm, allWorms, killer = null) {
     saveState();
     updateUI();
 
-    document.getElementById('finalScore').textContent = Math.floor(player.score);
+    document.getElementById('finalScore').textContent = finalScore;
     document.getElementById('goRewardText').innerHTML = `+${earnedCoins} ${GOLD_COIN_SVG} | +${earnedXp} XP`;
     const goScreen = document.getElementById('gameOverScreen');
     goScreen.style.zIndex = '99999';
@@ -889,7 +966,7 @@ function executeAwayKill() {
 
 function startAwayTimer() {
   if (!inGame || !player) return;
-  if (performance.now() - lastStartAt < 600) return;
+  if (performance.now() - lastStartAt < 1000) return;
   if (!awayStartedAt) awayStartedAt = Date.now();
   if (!awayKillTimer) awayKillTimer = setTimeout(executeAwayKill, 5000);
 }
@@ -899,7 +976,7 @@ function clearAwayTimer() {
     clearTimeout(awayKillTimer);
     awayKillTimer = null;
   }
-  if (awayStartedAt && (Date.now() - awayStartedAt >= 5000)) {
+  if (inGame && player && awayStartedAt && (Date.now() - awayStartedAt >= 5000)) {
     executeAwayKill();
     return;
   }
@@ -910,5 +987,3 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) startAwayTimer();
   else clearAwayTimer();
 });
-window.addEventListener('blur', startAwayTimer);
-window.addEventListener('focus', clearAwayTimer);

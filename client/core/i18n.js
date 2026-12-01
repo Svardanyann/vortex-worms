@@ -1,3 +1,7 @@
+//i18n.js
+// ================= GLOBAL RUNTIME STATE =================
+let inGame = false;
+
 // ================= SHINY 3D GOLD COIN SVG =================
 function renderGoldCoinSvg(size = 18) {
   const uid = 'gc_' + Math.random().toString(36).slice(2, 7);
@@ -35,15 +39,17 @@ const I18N = {
     workshop: 'Արհեստանոց',
     hint: 'Սեղմիր ցանկացած տեղ կամ բռնիր որդիկին',
     free: 'ԱՆՎՃԱՐ',
+    bonus: 'ԲՈՆՈՒՍ',
+    dailyBonus: 'Ամենօրյա Բոնուս',
+    gift: 'ՆՎԵՐ',
     shopTitle: 'Արհեստանոց և Սկիններ',
     selected: 'Ընտրված է',
     select: 'Ընտրել',
     profileTitle: 'Իմ Պրոֆիլը',
+    accountBtn: 'Հաշիվ / Մուտք',
     nameLabel: 'Խաղացողի անունը',
     avatarLabel: 'Ընտրիր ավատար',
     save: 'Պահպանել',
-    newProfile: '+ Նոր պրոֆիլ',
-    profilesListLabel: 'Պահպանված պրոֆիլներ',
     settingsTitle: 'Կարգավորումներ',
     musicLabel: '🎵 Երգի ձայնը',
     sfxLabel: '🔊 Խաղի ձայները',
@@ -73,9 +79,37 @@ const I18N = {
     errInvalidCode: 'Մուտքագրիր ճիշտ 5 թիվ',
     errCodeTaken: 'Այս կոդով սենյակ արդեն կա, փորձեք ուրիշ կոդ',
     errNotFound: 'Այս կոդով սենյակ չգտնվեց',
+    inviteTitle: 'Հրավիրել ընկերներին',
     shareText: 'Միացիր ինձ Vortex Worms խաղում և մրցենք միասին!',
     roomShareText: 'Միացիր իմ փակ սենյակին Vortex Worms-ում (Կոդը՝ {code}):',
-    linkCopied: 'Հղումը պատճենվեց'
+    linkCopied: 'Հղումը պատճենվեց',
+    loginShort: 'Մուտք',
+    loginTitle: 'Մուտք / Գրանցում',
+    accountTitle: 'Մուտք / Գրանցում',
+    accountLoggedAs: 'Մուտք գործած է՝',
+    accountLocalMode: '(տեղային)',
+    accountSyncedMode: '(սերվերում պահպանված)',
+    accountHint: 'Մուտք գործիր լոգին-գաղտնաբառով, ստեղծիր նոր էջ կամ մտիր Gmail-ով:',
+    tabLogin: 'Մուտք',
+    tabRegister: 'Գրանցում',
+    usernamePlaceholder: 'Օգտանուն (օր. samvel_pro)',
+    displayNamePlaceholder: 'Խաղացողի անունը (գրանցման համար)',
+    pinPlaceholder: 'Գաղտնաբառ / PIN (մին. 4 նիշ)',
+    loginBtn: 'Մուտք գործել',
+    registerBtn: 'Ստեղծել նոր էջ',
+    gmailLoginLabel: 'Մուտք Gmail-ով',
+    gmailSelectPlaceholder: 'Ընտրիր Gmail հասցե (name@gmail.com)',
+    logoutBtn: 'Դուրս գալ հաշվից',
+    statusWorking: 'Կատարվում է...',
+    statusGmailWorking: 'Gmail մուտք...',
+    statusSavedLocal: 'Պահպանվեց տեղում',
+    statusSavedCloud: 'Հաջողությամբ պահպանվեց',
+    statusGmailSuccess: 'Gmail հաշվով մուտքը կատարվեց',
+    errShortCreds: 'Մուտքագրիր առնվազն 3 նիշ օգտանուն և 4 նիշ գաղտնաբառ/PIN',
+    errInvalidGmail: 'Ընտրիր կամ մուտքագրիր վավեր Gmail հասցե',
+    magnet: 'Մագնիս',
+    zoom: 'Հեռադիտակ',
+    freeBoost: 'Արագացում'
   },
   ru: {
     code: 'РУС',
@@ -86,15 +120,17 @@ const I18N = {
     workshop: 'Мастерская',
     hint: 'Нажми в любое место или потяни червячка',
     free: 'БЕСПЛАТНО',
+    bonus: 'БОНУС',
+    dailyBonus: 'Ежедневный Бонус',
+    gift: 'ПОДАРОК',
     shopTitle: 'Мастерская и Скины',
     selected: 'Выбрано',
     select: 'Выбрать',
     profileTitle: 'Мой Профиль',
+    accountBtn: 'Аккаунт / Вход',
     nameLabel: 'Имя игрока',
     avatarLabel: 'Выбери аватар',
     save: 'Сохранить',
-    newProfile: '+ Новый профиль',
-    profilesListLabel: 'Сохранённые профили',
     settingsTitle: 'Настройки',
     musicLabel: '🎵 Громкость музыки',
     sfxLabel: '🔊 Звуки игры',
@@ -124,9 +160,37 @@ const I18N = {
     errInvalidCode: 'Введите ровно 5 цифр',
     errCodeTaken: 'Комната с этим кодом уже существует, попробуйте другой',
     errNotFound: 'Комната с таким кодом не найдена',
+    inviteTitle: 'Пригласить друзей',
     shareText: 'Заходи в Vortex Worms, сыграем вместе!',
     roomShareText: 'Заходи в мою закрытую комнату в Vortex Worms (Код: {code}):',
-    linkCopied: 'Ссылка скопирована'
+    linkCopied: 'Ссылка скопирована',
+    loginShort: 'Войти',
+    loginTitle: 'Вход / Регистрация',
+    accountTitle: 'Вход / Регистрация',
+    accountLoggedAs: 'Вход выполнен:',
+    accountLocalMode: '(локально)',
+    accountSyncedMode: '(сохранено на сервере)',
+    accountHint: 'войдите через Gmail:',
+    tabLogin: 'Вход',
+    tabRegister: 'Регистрация',
+    usernamePlaceholder: 'Логин (напр. samvel_pro)',
+    displayNamePlaceholder: 'Имя игрока (для регистрации)',
+    pinPlaceholder: 'Пароль / PIN (мин. 4 символа)',
+    loginBtn: 'Войти',
+    registerBtn: 'Создать аккаунт',
+    gmailLoginLabel: 'Вход через Gmail',
+    gmailSelectPlaceholder: 'Выберите Gmail (name@gmail.com)',
+    logoutBtn: 'Выйти из аккаунта',
+    statusWorking: 'Выполняется...',
+    statusGmailWorking: 'Вход через Gmail...',
+    statusSavedLocal: 'Сохранено локально',
+    statusSavedCloud: 'Успешно сохранено',
+    statusGmailSuccess: 'Вход через Gmail выполнен',
+    errShortCreds: 'Введите логин (мин. 3 символа) и пароль/PIN (мин. 4 символа)',
+    errInvalidGmail: 'Выберите или введите корректный адрес Gmail',
+    magnet: 'Магнит',
+    zoom: 'Телескоп',
+    freeBoost: 'Ускорение'
   },
   en: {
     code: 'ENG',
@@ -137,15 +201,17 @@ const I18N = {
     workshop: 'Workshop',
     hint: 'Click anywhere or drag your worm around',
     free: 'FREE',
+    bonus: 'BONUS',
+    dailyBonus: 'Daily Bonus',
+    gift: 'GIFT',
     shopTitle: 'Workshop & Skins',
     selected: 'Selected',
     select: 'Select',
     profileTitle: 'My Profile',
+    accountBtn: 'Account / Login',
     nameLabel: 'Player Name',
     avatarLabel: 'Choose Avatar',
     save: 'Save',
-    newProfile: '+ New Profile',
-    profilesListLabel: 'Saved Profiles',
     settingsTitle: 'Settings',
     musicLabel: '🎵 Music Volume',
     sfxLabel: '🔊 Game SFX Volume',
@@ -175,13 +241,128 @@ const I18N = {
     errInvalidCode: 'Enter a 5-digit number',
     errCodeTaken: 'Room code already exists, try another code',
     errNotFound: 'Room with this code was not found',
+    inviteTitle: 'Invite Friends',
     shareText: 'Join me in Vortex Worms and let’s play together!',
     roomShareText: 'Join my private room in Vortex Worms (Code: {code}):',
-    linkCopied: 'Link copied'
+    linkCopied: 'Link copied',
+    loginShort: 'Login',
+    loginTitle: 'Login / Register',
+    accountTitle: 'Login / Register',
+    accountLoggedAs: 'Signed in as:',
+    accountLocalMode: '(local)',
+    accountSyncedMode: '(saved on server)',
+    accountHint: 'Sign in with username & password, create an account, or use Gmail:',
+    tabLogin: 'Login',
+    tabRegister: 'Register',
+    usernamePlaceholder: 'Username (e.g. samvel_pro)',
+    displayNamePlaceholder: 'Player name (for registration)',
+    pinPlaceholder: 'Password / PIN (min. 4 chars)',
+    loginBtn: 'Sign In',
+    registerBtn: 'Create Account',
+    gmailLoginLabel: 'Sign in with Gmail',
+    gmailSelectPlaceholder: 'enter Gmail (name@gmail.com)',
+    logoutBtn: 'Log out',
+    statusWorking: 'Processing...',
+    statusGmailWorking: 'Signing in with Gmail...',
+    statusSavedLocal: 'Saved locally',
+    statusSavedCloud: 'Saved successfully',
+    statusGmailSuccess: 'Signed in with Gmail',
+    errShortCreds: 'Enter at least 3 chars for username and 4 chars for password/PIN',
+    errInvalidGmail: 'Choose or enter a valid Gmail address',
+    magnet: 'Magnet',
+    zoom: 'Telescope',
+    freeBoost: 'Speed Boost'
   }
 };
 
-// ================= PLAYER STATE & MULTI-PROFILE LOCALSTORAGE =================
+// ================= UNIVERSAL AUTO-TRANSLATOR ENGINE =================
+try { localStorage.removeItem('vortex_auto_i18n_cache_v1'); } catch (_) {}
+
+function detectInitialLang() {
+  const navLangs = Array.isArray(navigator.languages) && navigator.languages.length
+    ? navigator.languages
+    : [navigator.language || navigator.userLanguage || ''];
+  for (const raw of navLangs) {
+    const code = String(raw).toLowerCase().split('-')[0];
+    if (LANGS.includes(code)) return code;
+  }
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz === 'Asia/Yerevan') return 'hy';
+  } catch (_) {}
+  return 'en';
+}
+
+function tKey(key, fallback = '') {
+  const lang = (typeof state !== 'undefined' && state && state.lang) || 'hy';
+  const dict = I18N[lang] || I18N.hy;
+  return dict[key] || I18N.hy[key] || fallback || key;
+}
+
+const DICT_REPLACE_PAIRS = (() => {
+  const byLang = { hy: [], ru: [], en: [] };
+  const skip = new Set(['code', 'name', 'sub']);
+
+  for (const targetLang of LANGS) {
+    const seen = new Set();
+    const tgtDict = I18N[targetLang] || {};
+    for (const srcLang of LANGS) {
+      const srcDict = I18N[srcLang] || {};
+      for (const [key, srcVal] of Object.entries(srcDict)) {
+        if (skip.has(key) || typeof srcVal !== 'string' || typeof tgtDict[key] !== 'string') continue;
+        const from = srcVal.replace(/<[^>]*>/g, '').trim();
+        const to = tgtDict[key].replace(/<[^>]*>/g, '').trim();
+        if (from && to && from.toLowerCase() !== to.toLowerCase() && !seen.has(from.toLowerCase())) {
+          seen.add(from.toLowerCase());
+          byLang[targetLang].push({ from, to });
+        }
+      }
+    }
+    byLang[targetLang].sort((a, b) => b.from.length - a.from.length);
+  }
+  return byLang;
+})();
+
+function applyAutoI18n() {
+  if (typeof state === 'undefined' || !state || !document.body) return;
+  const lang = state.lang || 'hy';
+  const pairs = DICT_REPLACE_PAIRS[lang];
+  if (!pairs || !pairs.length) return;
+
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+  let node = walker.nextNode();
+
+  while (node) {
+    const parent = node.parentElement;
+    if (
+      parent &&
+      !parent.closest('#lobbyCanvas, #gameCanvas, #leaderboardList, .center-logo, svg, canvas, img, script, style, input, textarea') &&
+      !(parent.id && /coin|coins|balance|money|score|xp|gold|name|title|logo|player/i.test(parent.id)) &&
+      !(parent.className && typeof parent.className === 'string' && /name|title|logo|player|coin/i.test(parent.className))
+    ) {
+      const text = node.nodeValue;
+      const trimmed = text ? text.trim() : '';
+      if (trimmed && trimmed !== state.name && !/^(vortex|worms)$/i.test(trimmed)) {
+        let updated = text;
+        for (const { from, to } of pairs) {
+          if (updated.toLowerCase().includes(from.toLowerCase())) {
+            const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            updated = updated.replace(new RegExp(escaped, 'gi'), to);
+          }
+        }
+        if (updated !== text) {
+          node.nodeValue = updated;
+        }
+      }
+    }
+    node = walker.nextNode();
+  }
+}
+
+window.tKey = tKey;
+window.applyAutoI18n = applyAutoI18n;
+
+// ================= PLAYER STATE & LOCALSTORAGE =================
 const SKINS = [
   { id: 'white_pro', name: { hy: 'Սպիտակ Չեմպիոն', ru: 'Белый Чемпион', en: 'White Champ' }, colors: ['#ffffff', '#e2e8f0', '#38bdf8'], price: 0 },
   { id: 'emerald', name: { hy: 'Զմրուխտ', ru: 'Изумруд', en: 'Emerald' }, colors: ['#10b981', '#059669', '#a7f3d0'], price: 0 },
@@ -192,15 +373,13 @@ const SKINS = [
 ];
 const AVATARS = ['🐛', '🐉', '🐍', '🦊', '🦁', '🐼', '🐸', '👾'];
 
-const PROFILES_STORAGE_KEY = 'worms_profiles_v1';
-const ACTIVE_PROFILE_KEY = 'worms_active_profile_id';
+const STORAGE_KEY = 'worms_save_v3';
 
-function createDefaultProfileData(id, name = 'Սամվել', avatar = '🐛', lang = 'hy') {
+function createDefaultState() {
   return {
-    id,
-    lang,
-    name,
-    avatar,
+    lang: detectInitialLang(),
+    name: 'Սամվել',
+    avatar: '🐛',
     level: 1,
     xp: 35,
     coins: 250,
@@ -213,82 +392,26 @@ function createDefaultProfileData(id, name = 'Սամվել', avatar = '🐛', la
   };
 }
 
-function loadAllProfiles() {
+function loadState() {
+  const base = createDefaultState();
   try {
-    const raw = JSON.parse(localStorage.getItem(PROFILES_STORAGE_KEY));
-    if (raw && typeof raw === 'object' && Object.keys(raw).length > 0) return raw;
-  } catch (e) {}
-
-  const defaultId = 'prof_default';
-  const base = createDefaultProfileData(defaultId);
-  try {
-    const legacy = JSON.parse(localStorage.getItem('worms_save_v3'));
-    if (legacy && typeof legacy === 'object') {
-      Object.assign(base, legacy, { id: defaultId });
-      if (typeof legacy.sound === 'boolean' && legacy.musicVol === undefined) {
-        base.musicVol = legacy.sound ? 100 : 0;
-        base.sfxVol = legacy.sound ? 100 : 0;
-      }
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved && typeof saved === 'object') {
+      Object.assign(base, saved);
     }
   } catch (e) {}
-
-  const initial = { [defaultId]: base };
-  try {
-    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(initial));
-    localStorage.setItem(ACTIVE_PROFILE_KEY, defaultId);
-  } catch (e) {}
-  return initial;
+  if (typeof base.coins !== 'number' || Number.isNaN(base.coins)) base.coins = 250;
+  if (typeof base.musicVol !== 'number') base.musicVol = 100;
+  if (typeof base.sfxVol !== 'number') base.sfxVol = 100;
+  return base;
 }
 
-let profilesMap = loadAllProfiles();
-let activeProfileId = localStorage.getItem(ACTIVE_PROFILE_KEY);
-if (!activeProfileId || !profilesMap[activeProfileId]) {
-  activeProfileId = Object.keys(profilesMap)[0];
-  try { localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId); } catch (e) {}
-}
-
-let state = { ...createDefaultProfileData(activeProfileId), ...profilesMap[activeProfileId], id: activeProfileId };
-if (typeof state.musicVol !== 'number') state.musicVol = 100;
-if (typeof state.sfxVol !== 'number') state.sfxVol = 100;
-
-function getProfilesList() {
-  return Object.values(profilesMap);
-}
+let state = loadState();
 
 function saveState() {
-  state.id = activeProfileId;
-  profilesMap[activeProfileId] = { ...state };
   try {
-    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profilesMap));
-    localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId);
-    localStorage.setItem('worms_save_v3', JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (e) {}
-}
-
-function switchProfile(profileId) {
-  if (!profilesMap[profileId]) return;
-  saveState();
-  activeProfileId = profileId;
-  try { localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId); } catch (e) {}
-  state = { ...createDefaultProfileData(activeProfileId), ...profilesMap[activeProfileId], id: activeProfileId };
-  saveState();
-  if (typeof updateUI === 'function') updateUI();
-}
-
-function createNewProfile(customName = '') {
-  saveState();
-  const newId = 'prof_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-  const count = Object.keys(profilesMap).length + 1;
-  const cleanName = (customName || '').trim() || `Player ${count}`;
-  const randomAvatar = AVATARS[(count - 1) % AVATARS.length];
-  const fresh = createDefaultProfileData(newId, cleanName, randomAvatar, state.lang);
-  fresh.musicVol = state.musicVol;
-  fresh.sfxVol = state.sfxVol;
-  profilesMap[newId] = fresh;
-  activeProfileId = newId;
-  state = { ...fresh };
-  saveState();
-  if (typeof updateUI === 'function') updateUI();
 }
 
 // ================= SEPARATE MUSIC & SFX AUDIO SYNTH =================
